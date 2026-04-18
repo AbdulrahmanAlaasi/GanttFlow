@@ -1,0 +1,900 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>GanttFlow</title>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#0d1117; --s1:#161b26; --s2:#1c2236; --s3:#222840;
+  --bd:#252d42; --bd2:#2e3650;
+  --tx:#dde3f0; --mu:#6b7494;
+  --ac:#4f7cff; --or:#ff8533; --gr:#2ecc71; --rd:#ff4d6d; --gd:#f9c74f;
+  --rh:38px;
+}
+html,body{height:100%;overflow:hidden}
+body{font-family:'Segoe UI',system-ui,sans-serif;background:var(--bg);color:var(--tx);font-size:12px;display:flex;flex-direction:column}
+
+/* ══ TOPBAR ══════════════════════════════════════════════ */
+.topbar{
+  display:flex;align-items:center;gap:8px;padding:0 12px;
+  height:48px;background:var(--s1);border-bottom:1px solid var(--bd);
+  flex-shrink:0;z-index:50;flex-wrap:nowrap;overflow:visible
+}
+.logo{display:flex;align-items:center;gap:7px;font-size:14px;font-weight:700;white-space:nowrap;flex-shrink:0}
+.logo-bars{display:flex;flex-direction:column;gap:2px}
+.logo-bars span{display:block;height:4px;border-radius:2px}
+.lb1{width:14px;background:var(--ac)} .lb2{width:20px;background:var(--or)} .lb3{width:10px;background:var(--gr)}
+.sep{width:1px;height:20px;background:var(--bd);flex-shrink:0}
+
+.fi{display:flex;flex-direction:column;gap:2px;flex-shrink:0}
+.fi label{font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;color:var(--mu)}
+.fi input[type=text]{width:138px}
+.fi input[type=date]{width:112px;color-scheme:dark}
+.fi select{width:110px}
+.fi input[type=text],.fi input[type=date],.fi select{
+  height:28px;padding:0 8px;background:var(--s2);border:1.5px solid var(--bd2);
+  border-radius:5px;color:var(--tx);font-size:11px;font-family:inherit;outline:none;transition:border-color .15s
+}
+.fi input:focus,.fi select:focus{border-color:var(--ac)}
+.mg{display:flex;flex-direction:column;align-items:center;gap:2px;flex-shrink:0}
+.mg label{font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;color:var(--mu)}
+.mg input[type=checkbox]{width:14px;height:14px;accent-color:var(--ac);cursor:pointer;margin-top:3px}
+
+/* toolbar buttons (Add, Columns, Zoom, Today) */
+.tbtn{
+  height:28px;padding:0 11px;border:1.5px solid var(--bd2);background:var(--s2);
+  color:var(--tx);border-radius:5px;font-size:11px;font-weight:600;
+  cursor:pointer;white-space:nowrap;flex-shrink:0;font-family:inherit;
+  display:flex;align-items:center;gap:5px;transition:background .15s,border-color .15s
+}
+.tbtn:hover{background:var(--s3);border-color:var(--bd2)}
+.tbtn.primary{background:var(--ac);border-color:var(--ac);color:#fff;box-shadow:0 3px 10px rgba(79,124,255,.35)}
+.tbtn.primary:hover{background:#3a6aee}
+.tbtn.active{border-color:var(--ac);color:var(--ac);background:rgba(79,124,255,.12)}
+.tbtn.danger-active{border-color:var(--rd);color:var(--rd);background:rgba(255,77,109,.08)}
+
+.btn-group{display:flex;align-items:center;gap:3px;flex-shrink:0}
+.errmsg{font-size:10.5px;color:var(--rd);white-space:nowrap;flex-shrink:0}
+
+/* Columns dropdown */
+.col-wrap{position:relative;flex-shrink:0}
+.col-drop{
+  position:fixed;
+  background:var(--s1);border:1px solid var(--bd2);border-radius:7px;
+  padding:8px 0;min-width:170px;z-index:9000;
+  box-shadow:0 8px 24px rgba(0,0,0,.8);display:none
+}
+.col-drop.open{display:block}
+.col-drop-title{font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.7px;color:var(--mu);padding:4px 14px 6px}
+.col-item{display:flex;align-items:center;gap:9px;padding:5px 14px;cursor:pointer;transition:background .1s}
+.col-item:hover{background:rgba(255,255,255,.05)}
+.col-item input[type=checkbox]{width:13px;height:13px;accent-color:var(--ac);cursor:pointer;flex-shrink:0}
+.col-item span{font-size:11.5px;color:var(--tx)}
+
+/* legend */
+.legend{display:flex;align-items:center;gap:8px;margin-left:auto;flex-shrink:0}
+.leg{display:flex;align-items:center;gap:4px;font-size:10px;color:var(--mu);white-space:nowrap}
+.ldot{width:8px;height:8px;border-radius:2px;flex-shrink:0}
+.ldia{width:8px;height:8px;border-radius:1px;transform:rotate(45deg);background:var(--gd);flex-shrink:0}
+
+/* ══ MAIN ═════════════════════════════════════════════════ */
+.main{display:flex;flex:1;min-height:0;overflow:hidden}
+
+/* ══ LEFT PANEL (resizable) ═══════════════════════════════ */
+.panel{
+  width:260px;min-width:60px;max-width:520px;
+  flex-shrink:0;background:var(--s1);
+  display:flex;flex-direction:column;overflow:hidden;
+  position:relative
+}
+.panel-hd{
+  height:36px;flex-shrink:0;
+  display:flex;align-items:center;
+  padding:0 10px;gap:6px;
+  background:var(--s2);border-bottom:1px solid var(--bd)
+}
+/* dynamic columns inside panel-hd and rows */
+.ph-cell,.pr-cell{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;flex-shrink:0}
+.ph-cell{font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.6px;color:var(--mu)}
+.ph-cell.grow,.pr-cell.grow{flex:1;min-width:0}
+
+.task-list{flex:1;overflow-y:auto;overflow-x:hidden}
+.trow{
+  display:flex;align-items:center;padding:0 10px;gap:6px;
+  height:var(--rh);border-bottom:1px solid rgba(255,255,255,.04);transition:background .1s
+}
+.trow:hover{background:rgba(255,255,255,.03)}
+
+.t-name-block{flex:1;min-width:0}
+.t-name{font-size:11px;font-weight:600;color:var(--tx);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border-left:3px solid var(--ac);padding-left:5px;transition:border-color .2s;cursor:pointer}
+.t-name:hover{text-decoration:underline}
+.t-dates{font-size:9.5px;color:var(--mu);padding-left:8px;margin-top:1px}
+
+.t-id{font-size:10px;color:var(--mu);font-weight:600;width:18px;flex-shrink:0;text-align:right}
+.t-status{font-size:9px;font-weight:700;padding:2px 6px;border-radius:20px;cursor:pointer;border:none;font-family:inherit;white-space:nowrap;flex-shrink:0;transition:filter .15s}
+.t-status:hover{filter:brightness(1.25)}
+.ss0{background:rgba(79,124,255,.18);color:#8aabff}
+.ss1{background:rgba(255,133,51,.18);color:#ffaa6e}
+.ss2{background:rgba(46,204,113,.18);color:#5ee68e}
+.t-dep{font-size:10px;color:var(--mu);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:90px;flex-shrink:0}
+.t-del{background:none;border:none;color:var(--mu);cursor:pointer;font-size:15px;padding:0 2px;border-radius:4px;line-height:1;transition:color .15s,background .15s;flex-shrink:0}
+.t-del:hover{color:var(--rd);background:rgba(255,77,109,.12)}
+
+.p-empty{padding:40px 16px;text-align:center;color:var(--mu);font-size:12px;line-height:2}
+.sec-row{
+  display:flex;align-items:center;gap:6px;padding:0 10px;
+  height:28px;background:rgba(79,124,255,.07);
+  border-bottom:1px solid rgba(79,124,255,.15);
+  border-top:1px solid rgba(79,124,255,.15);
+  flex-shrink:0;
+}
+.sec-label{
+  flex:1;font-size:10px;font-weight:800;text-transform:uppercase;
+  letter-spacing:.8px;color:var(--ac);white-space:nowrap;
+  overflow:hidden;text-overflow:ellipsis;
+}
+.sec-del{background:none;border:none;color:var(--mu);cursor:pointer;font-size:13px;padding:0 2px;border-radius:3px;line-height:1;transition:color .15s}
+.sec-del:hover{color:var(--rd)}
+
+/* resize handle */
+.resize-handle{
+  position:absolute;right:0;top:0;bottom:0;width:5px;
+  cursor:col-resize;z-index:20;background:transparent;
+  transition:background .15s
+}
+.resize-handle:hover,.resize-handle.dragging{background:var(--ac)}
+
+/* ══ CHART AREA ═══════════════════════════════════════════ */
+.chart-area{flex:1;display:flex;flex-direction:column;min-width:0;overflow:hidden;border-left:1px solid var(--bd)}
+
+/* sticky header */
+.chart-head{flex-shrink:0;overflow:hidden;background:var(--s2);border-bottom:2px solid var(--bd2)}
+.head-inner{overflow:hidden}
+#headContent{position:relative}
+
+/* Month row */
+.mrow{display:flex;height:22px;border-bottom:1px solid var(--bd);position:relative}
+.mcell{
+  position:absolute;height:22px;
+  display:flex;align-items:center;padding-left:8px;
+  font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.6px;
+  color:var(--mu);border-right:1px solid var(--bd);overflow:hidden;
+}
+/* Tick row */
+.tick-row{display:flex;height:30px}
+.tick-cell{
+  flex-shrink:0;height:30px;border-right:1px solid rgba(255,255,255,.05);
+  display:flex;align-items:center;padding-left:5px;position:relative
+}
+.tick-cell.tod-tick{background:rgba(79,124,255,.1)}
+.tick-label{font-size:9.5px;font-weight:600;color:var(--tx);white-space:nowrap;line-height:1}
+.tick-cell.tod-tick .tick-label{color:var(--ac);font-weight:800}
+
+/* body */
+.chart-body-wrap{flex:1;overflow:auto;position:relative}
+.chart-body{position:relative}
+
+.c-row{display:flex;height:var(--rh);border-bottom:1px solid rgba(255,255,255,.04);position:relative;align-items:center}
+.c-row:nth-child(even){background:rgba(255,255,255,.012)}
+.c-row:hover{background:rgba(79,124,255,.04)}
+
+.g-tick{flex-shrink:0;height:100%;border-right:1px solid rgba(255,255,255,.03)}
+.g-tick.wknd{background:rgba(255,255,255,.007)}
+.g-tick.tod{background:rgba(79,124,255,.055);border-right-color:rgba(79,124,255,.2)}
+
+.today-ln{position:absolute;top:0;width:2px;background:rgba(79,124,255,.55);pointer-events:none;z-index:6}
+
+/* bars */
+.bar{position:absolute;height:22px;border-radius:5px;top:50%;transform:translateY(-50%);cursor:pointer;display:flex;align-items:center;padding:0 7px;font-size:10px;font-weight:600;color:#fff;white-space:nowrap;overflow:hidden;z-index:10;user-select:none;transition:filter .15s;min-width:4px}
+.bar:hover{filter:brightness(1.15)}
+.bar:active{filter:brightness(.88)}
+.bar.s0{background:linear-gradient(90deg,#3d6cff,#6b96ff);box-shadow:0 2px 8px rgba(61,108,255,.4)}
+.bar.s1{background:linear-gradient(90deg,#d96b18,#ff9944);box-shadow:0 2px 8px rgba(217,107,24,.4)}
+.bar.s2{background:linear-gradient(90deg,#1e9e50,#3de87a);box-shadow:0 2px 8px rgba(30,158,80,.4)}
+
+.bar-label{position:absolute;top:50%;transform:translateY(-50%);font-size:11px;font-weight:600;color:var(--tx);white-space:nowrap;pointer-events:none;padding-left:5px;z-index:11;text-shadow:0 1px 4px rgba(0,0,0,.9)}
+
+.mstone{position:absolute;width:16px;height:16px;border-radius:3px;top:50%;transform:translateY(-50%) rotate(45deg);cursor:pointer;z-index:10;transition:filter .15s}
+.mstone:hover{filter:brightness(1.2)}
+.mstone.s0{background:var(--gd);box-shadow:0 2px 8px rgba(249,199,79,.4)}
+.mstone.s1{background:var(--or);box-shadow:0 2px 8px rgba(255,133,51,.4)}
+.mstone.s2{background:var(--gr);box-shadow:0 2px 8px rgba(46,204,113,.4)}
+
+/* SVG */
+.dep-svg{position:absolute;top:0;left:0;pointer-events:none;z-index:8;overflow:visible}
+
+/* tooltip */
+#tip{position:fixed;background:#070b13;border:1px solid var(--bd2);border-radius:7px;padding:7px 11px;font-size:11px;color:var(--tx);pointer-events:none;z-index:9999;white-space:nowrap;box-shadow:0 8px 28px rgba(0,0,0,.7);opacity:0;transition:opacity .1s}
+#tip.show{opacity:1}
+#tip-n{font-weight:700;margin-bottom:2px}
+#tip-d,#tip-dep{color:var(--mu);font-size:10px}
+#tip-s{margin-top:3px;font-size:10px;font-weight:700}
+
+.c-empty{display:flex;flex-direction:column;align-items:center;justify-content:center;height:180px;color:var(--mu);gap:8px;font-size:13px}
+
+::-webkit-scrollbar{width:5px;height:5px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:var(--bd2);border-radius:3px}
+</style>
+</head>
+<body>
+
+<!-- TOPBAR -->
+<div class="topbar">
+  <div class="logo">
+    <div class="logo-bars"><span class="lb1"></span><span class="lb2"></span><span class="lb3"></span></div>
+    GanttFlow
+  </div>
+  <div class="sep"></div>
+
+  <!-- Add task form -->
+  <div class="fi"><label>Task Name</label><input type="text" id="iName" placeholder="Task name…"/></div>
+  <div class="fi"><label>Start</label><input type="date" id="iStart"/></div>
+  <div class="fi"><label>End</label><input type="date" id="iEnd"/></div>
+  <div class="fi"><label>Depends On</label><select id="iDep"><option value="">— None —</option></select></div>
+  <div class="mg"><label>Milestone</label><input type="checkbox" id="iMs"/></div>
+  <button class="tbtn primary" id="addBtn">＋ Add</button>
+  <button class="tbtn" id="secBtn" title="Add a section header to group tasks">§ Section</button>
+  <span class="errmsg" id="errMsg"></span>
+
+  <div class="sep"></div>
+
+  <!-- Columns toggle dropdown -->
+  <div class="col-wrap" id="colWrap">
+    <button class="tbtn" id="colBtn">⊞ Columns ▾</button>
+    <div class="col-drop" id="colDrop">
+      <div class="col-drop-title">Visible Columns</div>
+      <label class="col-item"><input type="checkbox" id="col-id" checked/><span>ID</span></label>
+      <label class="col-item"><input type="checkbox" id="col-name" checked disabled/><span>Task Name</span></label>
+      <label class="col-item"><input type="checkbox" id="col-status" checked/><span>Progress / Status</span></label>
+      <label class="col-item"><input type="checkbox" id="col-dep"/><span>Dependency</span></label>
+    </div>
+  </div>
+
+  <div class="sep"></div>
+
+  <!-- Zoom controls -->
+  <div class="btn-group">
+    <button class="tbtn" id="zoomInBtn" title="Zoom In">🔍＋ Zoom In</button>
+    <button class="tbtn" id="zoomOutBtn" title="Zoom Out">🔍－ Zoom Out</button>
+    <button class="tbtn" id="zoomFitBtn" title="Zoom to Fit">⊡ Fit</button>
+  </div>
+
+  <div class="sep"></div>
+
+  <!-- Today line toggle -->
+  <button class="tbtn active" id="todayBtn" title="Toggle today marker">📍 Today</button>
+
+  <!-- Legend -->
+  <div class="legend">
+    <div class="leg"><div class="ldot" style="background:#4f7cff"></div>Not Started</div>
+    <div class="leg"><div class="ldot" style="background:#ff8533"></div>In Progress</div>
+    <div class="leg"><div class="ldot" style="background:#2ecc71"></div>Done</div>
+    <div class="leg"><div class="ldia"></div>Milestone</div>
+  </div>
+</div>
+
+<!-- MAIN -->
+<div class="main">
+  <!-- Left panel -->
+  <div class="panel" id="panel">
+    <div class="panel-hd" id="panelHd"></div>
+    <div class="task-list" id="taskList"></div>
+    <div class="resize-handle" id="resizeHandle"></div>
+  </div>
+
+  <!-- Chart -->
+  <div class="chart-area">
+    <div class="chart-head" id="chartHead">
+      <div class="head-inner" id="headInner">
+        <div id="headContent"></div>
+      </div>
+    </div>
+    <div class="chart-body-wrap" id="bodyWrap">
+      <div class="chart-body" id="chartBody"></div>
+    </div>
+  </div>
+</div>
+
+<!-- Tooltip -->
+<div id="tip"><div id="tip-n"></div><div id="tip-d"></div><div id="tip-dep"></div><div id="tip-s"></div></div>
+
+<script>
+'use strict';
+
+/* ══════════════════════════════════════════════════
+   STATE
+══════════════════════════════════════════════════ */
+let tasks   = [];
+let uid     = 1;
+let PPD     = 7;       // pixels per day — changed by zoom
+let showToday = true;
+
+// Which columns are visible
+let visCol = { id: true, name: true, status: true, dep: false };
+
+const S_LBL = ['Not Started','In Progress','Done'];
+const S_CLR = ['#4f7cff','#ff8533','#2ecc71'];
+
+/* ══════════════════════════════════════════════════
+   DATE HELPERS
+══════════════════════════════════════════════════ */
+function pd(s){ const[y,m,d]=s.split('-').map(Number); return new Date(y,m-1,d); }
+function toISO(d){ return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
+function fmtShort(d){ return d.toLocaleDateString('en-US',{month:'short',day:'numeric'}); }
+function diff(a,b){ return Math.round((b-a)/86400000); }
+function addDays(d,n){ const r=new Date(d); r.setDate(r.getDate()+n); return r; }
+function getToday(){ const d=new Date(); d.setHours(0,0,0,0); return d; }
+function snapSun(d){ const r=new Date(d); r.setDate(r.getDate()-r.getDay()); return r; }
+function isWknd(d){ return d.getDay()===0||d.getDay()===6; }
+
+/* ══════════════════════════════════════════════════
+   BOUNDS
+══════════════════════════════════════════════════ */
+function getBounds(){
+  const realTasks = tasks.filter(t=>!t.isSection);
+  if(!realTasks.length) return null;
+  let mn=pd(realTasks[0].start), mx=pd(realTasks[0].end);
+  tasks.forEach(t=>{ if(t.isSection) return; const s=pd(t.start),e=pd(t.end); if(s<mn)mn=s; if(e>mx)mx=e; });
+  return { mn: addDays(snapSun(mn),-14), mx: addDays(mx,21) };
+}
+
+/* ══════════════════════════════════════════════════
+   ZOOM
+══════════════════════════════════════════════════ */
+// Decide tick interval based on PPD
+function getTickInterval(){
+  if(PPD >= 18) return 1;   // daily
+  if(PPD >= 8)  return 7;   // weekly
+  if(PPD >= 3)  return 14;  // bi-weekly
+  return 30;                 // monthly-ish
+}
+
+document.getElementById('zoomInBtn').onclick = () => {
+  PPD = Math.min(PPD * 1.6, 40);
+  renderChart();
+};
+document.getElementById('zoomOutBtn').onclick = () => {
+  PPD = Math.max(PPD / 1.6, 1.5);
+  renderChart();
+};
+document.getElementById('zoomFitBtn').onclick = () => {
+  const b = getBounds();
+  if(!b) return;
+  const avail = document.getElementById('bodyWrap').clientWidth || 900;
+  const days  = diff(b.mn, b.mx);
+  PPD = Math.max(1.5, Math.min(40, avail / days));
+  renderChart();
+  // scroll to start
+  document.getElementById('bodyWrap').scrollLeft = 0;
+};
+
+/* ══════════════════════════════════════════════════
+   TODAY TOGGLE
+══════════════════════════════════════════════════ */
+document.getElementById('todayBtn').onclick = function(){
+  showToday = !showToday;
+  this.classList.toggle('active', showToday);
+  renderChart();
+};
+
+/* ══════════════════════════════════════════════════
+   COLUMNS DROPDOWN
+══════════════════════════════════════════════════ */
+document.getElementById('colBtn').onclick = (e) => {
+  e.stopPropagation();
+  const drop = document.getElementById('colDrop');
+  const rect = e.currentTarget.getBoundingClientRect();
+  drop.style.top  = (rect.bottom + 6) + 'px';
+  drop.style.left = rect.left + 'px';
+  drop.classList.toggle('open');
+};
+document.addEventListener('click', () => document.getElementById('colDrop').classList.remove('open'));
+document.getElementById('colDrop').addEventListener('click', e => e.stopPropagation());
+
+['id','status','dep'].forEach(key => {
+  document.getElementById('col-'+key).addEventListener('change', function(){
+    visCol[key] = this.checked;
+    render();
+  });
+});
+
+/* ══════════════════════════════════════════════════
+   PANEL RESIZE
+══════════════════════════════════════════════════ */
+(function initResize(){
+  const handle = document.getElementById('resizeHandle');
+  const panel  = document.getElementById('panel');
+  let dragging = false, startX = 0, startW = 0;
+
+  handle.addEventListener('mousedown', e => {
+    dragging = true;
+    startX = e.clientX;
+    startW = panel.offsetWidth;
+    handle.classList.add('dragging');
+    document.body.style.cursor = 'col-resize';
+    document.body.style.userSelect = 'none';
+  });
+  document.addEventListener('mousemove', e => {
+    if(!dragging) return;
+    const newW = Math.max(60, Math.min(520, startW + (e.clientX - startX)));
+    panel.style.width = newW + 'px';
+  });
+  document.addEventListener('mouseup', () => {
+    if(!dragging) return;
+    dragging = false;
+    handle.classList.remove('dragging');
+    document.body.style.cursor = '';
+    document.body.style.userSelect = '';
+  });
+})();
+
+/* ══════════════════════════════════════════════════
+   ADD TASK
+══════════════════════════════════════════════════ */
+document.getElementById('addBtn').addEventListener('click', addTask);
+document.getElementById('iName').addEventListener('keydown', e => { if(e.key==='Enter') addTask(); });
+document.getElementById('secBtn').addEventListener('click', () => {
+  const name = document.getElementById('iName').value.trim();
+  if(!name){ showErr('Enter a section name first'); return; }
+  clearErr();
+  tasks.push({ id: uid++, name, isSection: true });
+  document.getElementById('iName').value = '';
+  document.getElementById('iName').focus();
+  render();
+});
+
+function addTask(){
+  const name  = document.getElementById('iName').value.trim();
+  const start = document.getElementById('iStart').value;
+  const end   = document.getElementById('iEnd').value;
+  const dep   = document.getElementById('iDep').value;
+  const ms    = document.getElementById('iMs').checked;
+
+  if(!name)       { showErr('Task name required'); return; }
+  if(!start)      { showErr('Start date required'); return; }
+  if(!end)        { showErr('End date required'); return; }
+  if(end < start) { showErr('End ≥ start required'); return; }
+
+  clearErr();
+  tasks.push({ id: uid++, name, start, end, dep: dep ? parseInt(dep,10) : null, milestone: ms, state: 0 });
+  document.getElementById('iName').value = '';
+  document.getElementById('iStart').value = '';
+  document.getElementById('iEnd').value = '';
+  document.getElementById('iDep').value = '';
+  document.getElementById('iMs').checked = false;
+  document.getElementById('iName').focus();
+  render();
+}
+
+let errTimer;
+function showErr(m){ document.getElementById('errMsg').textContent='⚠ '+m; clearTimeout(errTimer); errTimer=setTimeout(clearErr,3000); }
+function clearErr(){ document.getElementById('errMsg').textContent=''; }
+
+/* ══════════════════════════════════════════════════
+   DELETE / CYCLE
+══════════════════════════════════════════════════ */
+function deleteTask(id){
+  tasks = tasks.filter(t=>t.id!==id);
+  tasks.forEach(t=>{ if(t.dep===id) t.dep=null; });
+  render();
+}
+function cycleState(id){
+  const t = tasks.find(t=>t.id===id);
+  if(t){ t.state=(t.state+1)%3; render(); }
+}
+
+/* ══════════════════════════════════════════════════
+   DROPDOWN REFRESH
+══════════════════════════════════════════════════ */
+function refreshDrop(){
+  const sel = document.getElementById('iDep');
+  const cur = sel.value;
+  sel.innerHTML = '<option value="">— None —</option>';
+  tasks.filter(t=>!t.isSection).forEach(t => {
+    const o = document.createElement('option');
+    o.value = t.id; o.textContent = t.name;
+    if(String(t.id)===cur) o.selected=true;
+    sel.appendChild(o);
+  });
+}
+
+/* ══════════════════════════════════════════════════
+   MASTER RENDER
+══════════════════════════════════════════════════ */
+function render(){ renderPanel(); renderChart(); refreshDrop(); }
+
+/* ── Left panel ──────────────────────────────── */
+function renderPanel(){
+  const hd   = document.getElementById('panelHd');
+  const list = document.getElementById('taskList');
+  hd.innerHTML   = '';
+  list.innerHTML = '';
+
+  // Build header cells
+  if(visCol.id){
+    const c=document.createElement('div');
+    c.className='ph-cell'; c.style.width='22px'; c.textContent='#'; hd.appendChild(c);
+  }
+  const nc=document.createElement('div');
+  nc.className='ph-cell grow'; nc.textContent='Task'; hd.appendChild(nc);
+  if(visCol.status){
+    const c=document.createElement('div');
+    c.className='ph-cell'; c.style.width='78px'; c.textContent='Status'; hd.appendChild(c);
+  }
+  if(visCol.dep){
+    const c=document.createElement('div');
+    c.className='ph-cell'; c.style.width='86px'; c.textContent='Depends On'; hd.appendChild(c);
+  }
+  const dc=document.createElement('div');
+  dc.className='ph-cell'; dc.style.width='20px'; hd.appendChild(dc);
+
+  if(!tasks.length){
+    const e=document.createElement('div'); e.className='p-empty';
+    e.innerHTML='📋<br>No tasks yet.<br>Add one above ↑';
+    list.appendChild(e); return;
+  }
+
+  // track real task index (sections don't count)
+  let taskIdx = 0;
+  tasks.forEach((t) => {
+    // ── Section header ──
+    if(t.isSection){
+      const row=document.createElement('div');
+      row.className='sec-row';
+      const lbl=document.createElement('div');
+      lbl.className='sec-label';
+      lbl.textContent='▸ '+t.name;
+      const del=document.createElement('button');
+      del.className='sec-del'; del.textContent='×'; del.title='Remove section';
+      del.addEventListener('click',()=>deleteTask(t.id));
+      row.appendChild(lbl);
+      row.appendChild(del);
+      list.appendChild(row);
+      return;
+    }
+
+    // ── Normal task row ──
+    taskIdx++;
+    const row = document.createElement('div');
+    row.className = 'trow';
+
+    if(visCol.id){
+      const c=document.createElement('div');
+      c.className='t-id'; c.style.width='22px'; c.textContent=taskIdx; row.appendChild(c);
+    }
+
+    const info=document.createElement('div');
+    info.className='t-name-block';
+    const nm=document.createElement('div');
+    nm.className='t-name';
+    nm.style.borderColor=S_CLR[t.state];
+    nm.title=t.name;
+    nm.textContent=t.name+(t.milestone?' ◆':'');
+    nm.addEventListener('click',()=>cycleState(t.id));
+    const dt=document.createElement('div');
+    dt.className='t-dates';
+    dt.textContent=fmtShort(pd(t.start))+' → '+fmtShort(pd(t.end));
+    info.appendChild(nm); info.appendChild(dt); row.appendChild(info);
+
+    if(visCol.status){
+      const b=document.createElement('button');
+      b.className='t-status ss'+t.state;
+      b.style.width='78px';
+      b.textContent=S_LBL[t.state];
+      b.title='Click to cycle status';
+      b.addEventListener('click',()=>cycleState(t.id));
+      row.appendChild(b);
+    }
+
+    if(visCol.dep){
+      const depTask = t.dep ? tasks.find(x=>x.id===t.dep) : null;
+      const d=document.createElement('div');
+      d.className='t-dep'; d.style.width='86px';
+      d.textContent=depTask ? depTask.name : '—';
+      row.appendChild(d);
+    }
+
+    const del=document.createElement('button');
+    del.className='t-del'; del.textContent='×'; del.title='Delete';
+    del.addEventListener('click',()=>deleteTask(t.id));
+    row.appendChild(del);
+
+    list.appendChild(row);
+  });
+}
+
+/* ── Chart ───────────────────────────────────── */
+function renderChart(){
+  const headContent = document.getElementById('headContent');
+  const chartBody   = document.getElementById('chartBody');
+  headContent.innerHTML = '';
+  chartBody.innerHTML   = '';
+
+  if(!tasks.length){
+    const e=document.createElement('div'); e.className='c-empty';
+    e.innerHTML='<span style="font-size:28px">📊</span>Add tasks to see your Gantt chart';
+    chartBody.appendChild(e); return;
+  }
+
+  const bounds = getBounds();
+  const {mn, mx} = bounds;
+  const totalDays = diff(mn, mx);
+  const totalW    = Math.round(totalDays * PPD);
+  const today     = getToday();
+  const TICK      = getTickInterval();
+
+  headContent.style.width = totalW+'px';
+  chartBody.style.width   = totalW+'px';
+
+  /* ── Build ticks ── */
+  const ticks=[];
+  // align to tick boundary
+  let cur = new Date(mn);
+  // snap to TICK boundary
+  if(TICK===7) cur = snapSun(cur);
+  else if(TICK===1){ /* daily, keep exact */ }
+  else { // for 14 or 30, just start from mn
+    cur = new Date(mn);
+  }
+  // walk forward
+  while(diff(cur,mx) > 0){
+    const px = Math.round(diff(mn,cur)*PPD);
+    const isTodTick = diff(cur,today)>=0 && diff(cur,today)<TICK;
+    ticks.push({ date:new Date(cur), px, isTod: isTodTick });
+    cur = addDays(cur,TICK);
+  }
+
+  /* ── Month row (absolutely positioned, no overflow) ── */
+  const mrow = document.createElement('div');
+  mrow.className = 'mrow';
+  mrow.style.width = totalW+'px';
+
+  // Group ticks by month, compute pixel spans
+  const months=[];
+  ticks.forEach((tk,i)=>{
+    const key = tk.date.getFullYear()+'-'+tk.date.getMonth();
+    if(!months.length || months[months.length-1].key!==key){
+      months.push({ key, startPx: tk.px });
+    }
+    months[months.length-1].endPx = (i+1<ticks.length) ? ticks[i+1].px : totalW;
+  });
+
+  months.forEach(g=>{
+    const [y,m]=g.key.split('-').map(Number);
+    const label=new Date(y,m,1).toLocaleDateString('en-US',{month:'long',year:'numeric'});
+    const cell=document.createElement('div');
+    cell.className='mcell';
+    cell.style.left  = g.startPx+'px';
+    cell.style.width = (g.endPx - g.startPx)+'px';
+    cell.textContent = label;
+    mrow.appendChild(cell);
+  });
+  headContent.appendChild(mrow);
+
+  /* ── Tick row ── */
+  const tickRow=document.createElement('div');
+  tickRow.className='tick-row';
+  ticks.forEach((tk,i)=>{
+    const nextPx = (i+1<ticks.length) ? ticks[i+1].px : totalW;
+    const w = nextPx - tk.px;
+    const cell=document.createElement('div');
+    cell.className='tick-cell'+(tk.isTod?' tod-tick':'');
+    cell.style.width=w+'px';
+    // Format label based on zoom level
+    let lbl;
+    if(TICK===1){
+      lbl=tk.date.toLocaleDateString('en-US',{month:'short',day:'numeric'});
+    } else if(TICK<=7){
+      lbl=tk.date.toLocaleDateString('en-US',{month:'short',day:'numeric'});
+    } else {
+      lbl=tk.date.toLocaleDateString('en-US',{month:'short',day:'numeric'});
+    }
+    const span=document.createElement('span');
+    span.className='tick-label'; span.textContent=lbl;
+    cell.appendChild(span);
+    tickRow.appendChild(cell);
+  });
+  headContent.appendChild(tickRow);
+
+  /* ── Body rows ── */
+  const barPos={};
+
+  let rowIdx=0; // only real tasks count for cy positioning
+  tasks.forEach((t)=>{
+    // ── Section: render a thin header stripe in the chart ──
+    if(t.isSection){
+      const row=document.createElement('div');
+      row.className='c-row';
+      row.style.width=totalW+'px';
+      row.style.height='28px';
+      row.style.background='rgba(79,124,255,.06)';
+      row.style.borderBottom='1px solid rgba(79,124,255,.12)';
+      // just grid lines, no bar
+      ticks.forEach((tk,ti)=>{
+        const nextPx=(ti+1<ticks.length)?ticks[ti+1].px:totalW;
+        const gc=document.createElement('div');
+        gc.className='g-tick'+(tk.isTod?' tod':'');
+        gc.style.width=(nextPx-tk.px)+'px';
+        row.appendChild(gc);
+      });
+      chartBody.appendChild(row);
+      return;
+    }
+
+    const row=document.createElement('div');
+    row.className='c-row';
+    row.style.width=totalW+'px';
+
+    // grid columns (one per tick)
+    ticks.forEach((tk,ti)=>{
+      const nextPx=(ti+1<ticks.length)?ticks[ti+1].px:totalW;
+      const w=nextPx-tk.px;
+      const gc=document.createElement('div');
+      gc.className='g-tick'+(tk.isTod?' tod':'');
+      gc.style.width=w+'px';
+      row.appendChild(gc);
+    });
+
+    const tS=pd(t.start), tE=pd(t.end);
+    const left=Math.round(diff(mn,tS)*PPD);
+    const barW=Math.max(Math.round((diff(tS,tE)+1)*PPD),4);
+    const rowCY=rowIdx*38+19;
+    rowIdx++;
+
+    if(t.milestone){
+      const el=document.createElement('div');
+      el.className='mstone s'+t.state;
+      el.style.left=(left-8)+'px';
+      el.title=t.name+' — click to cycle';
+      el.addEventListener('click',()=>cycleState(t.id));
+      attachTip(el,t.id);
+      row.appendChild(el);
+      const lbl=document.createElement('div');
+      lbl.className='bar-label';
+      lbl.style.left=(left+14)+'px';
+      lbl.style.color='#f9c74f';
+      lbl.textContent=t.name;
+      row.appendChild(lbl);
+      barPos[t.id]={x1:left,x2:left,cy:rowCY};
+    } else {
+      const el=document.createElement('div');
+      el.className='bar s'+t.state;
+      el.style.left=left+'px';
+      el.style.width=barW+'px';
+      el.title=t.name+' ('+fmtShort(tS)+' → '+fmtShort(tE)+') — click to cycle';
+      el.addEventListener('click',()=>cycleState(t.id));
+      attachTip(el,t.id);
+      row.appendChild(el);
+      const lbl=document.createElement('div');
+      lbl.className='bar-label';
+      lbl.style.left=(left+barW+5)+'px';
+      lbl.textContent=t.name;
+      row.appendChild(lbl);
+      barPos[t.id]={x1:left,x2:left+barW,cy:rowCY};
+    }
+
+    chartBody.appendChild(row);
+  });
+
+  /* ── Today line ── */
+  if(showToday){
+    const tOff=Math.round(diff(mn,today)*PPD);
+    if(tOff>=0 && tOff<=totalW){
+      const line=document.createElement('div');
+      line.className='today-ln';
+      line.style.left=tOff+'px';
+      line.style.height=document.getElementById('chartBody').scrollHeight+'px';
+      chartBody.appendChild(line);
+    }
+  }
+
+  /* ── SVG arrows ── */
+  const NS='http://www.w3.org/2000/svg';
+  const svg=document.createElementNS(NS,'svg');
+  svg.setAttribute('class','dep-svg');
+  svg.style.cssText=`position:absolute;top:0;left:0;width:${totalW}px;height:100%;pointer-events:none;z-index:8;overflow:visible`;
+
+  const defs=document.createElementNS(NS,'defs');
+  const mk=document.createElementNS(NS,'marker');
+  mk.setAttribute('id','ah'); mk.setAttribute('markerWidth','7'); mk.setAttribute('markerHeight','7');
+  mk.setAttribute('refX','6'); mk.setAttribute('refY','3'); mk.setAttribute('orient','auto');
+  const mkp=document.createElementNS(NS,'path');
+  mkp.setAttribute('d','M0,0 L0,6 L7,3 z'); mkp.setAttribute('fill','#4a5580');
+  mk.appendChild(mkp); defs.appendChild(mk); svg.appendChild(defs);
+
+  tasks.forEach(t=>{
+    if(t.isSection||!t.dep) return;
+    const fr=barPos[t.dep], to=barPos[t.id];
+    if(!fr||!to) return;
+    const x1=fr.x2,y1=fr.cy,x2=to.x1,y2=to.cy;
+    const cpx=x1+Math.max(16,(x2-x1)*0.4);
+    const p=document.createElementNS(NS,'path');
+    p.setAttribute('d',`M${x1},${y1} C${cpx},${y1} ${cpx},${y2} ${x2},${y2}`);
+    p.setAttribute('fill','none'); p.setAttribute('stroke','#4a5580');
+    p.setAttribute('stroke-width','1.5'); p.setAttribute('stroke-dasharray','5,3');
+    p.setAttribute('marker-end','url(#ah)');
+    svg.appendChild(p);
+  });
+
+  chartBody.appendChild(svg);
+}
+
+/* ══════════════════════════════════════════════════
+   TOOLTIP
+══════════════════════════════════════════════════ */
+const tipEl=document.getElementById('tip');
+const tipN=document.getElementById('tip-n');
+const tipD=document.getElementById('tip-d');
+const tipDep=document.getElementById('tip-dep');
+const tipS=document.getElementById('tip-s');
+
+function attachTip(el,taskId){
+  el.addEventListener('mouseenter',()=>{
+    const t=tasks.find(x=>x.id===taskId); if(!t) return;
+    const depT=t.dep?tasks.find(x=>x.id===t.dep):null;
+    tipN.textContent=t.name+(t.milestone?' ◆':'');
+    tipD.textContent=fmtShort(pd(t.start))+(t.milestone?'':' → '+fmtShort(pd(t.end)));
+    tipDep.textContent=depT?'↳ depends on: '+depT.name:'';
+    tipS.textContent='● '+S_LBL[t.state]; tipS.style.color=S_CLR[t.state];
+    tipEl.classList.add('show');
+  });
+  el.addEventListener('mousemove',e=>{
+    tipEl.style.left=(e.clientX+16)+'px';
+    tipEl.style.top=(e.clientY-12)+'px';
+  });
+  el.addEventListener('mouseleave',()=>tipEl.classList.remove('show'));
+}
+
+/* ══════════════════════════════════════════════════
+   SCROLL SYNC
+══════════════════════════════════════════════════ */
+const bodyWrap  = document.getElementById('bodyWrap');
+const headInner = document.getElementById('headInner');
+const taskList  = document.getElementById('taskList');
+
+bodyWrap.addEventListener('scroll',()=>{
+  headInner.scrollLeft = bodyWrap.scrollLeft;
+  if(taskList.scrollTop!==bodyWrap.scrollTop) taskList.scrollTop=bodyWrap.scrollTop;
+});
+taskList.addEventListener('scroll',()=>{
+  if(bodyWrap.scrollTop!==taskList.scrollTop) bodyWrap.scrollTop=taskList.scrollTop;
+});
+
+/* ══════════════════════════════════════════════════
+   SAMPLE DATA
+══════════════════════════════════════════════════ */
+(function init(){
+  const base=getToday();
+  function d(n){ return toISO(addDays(base,n)); }
+  const rows=[
+    {name:'Chapter 1: Introduction',    start:d(-20),end:d(-15),ms:false},
+    {name:'Proposal',                   start:d(-16),end:d(-9), ms:false},
+    {name:'Literature Review',          start:d(-10),end:d(-3), ms:false},
+    {name:'Requirements Analysis',      start:d(-4), end:d(4),  ms:false},
+    {name:'Design – UML & System Arc.', start:d(2),  end:d(9),  ms:false},
+    {name:'Database Design & ER Diag.', start:d(8),  end:d(13), ms:false},
+    {name:'Initial UI Prototype',       start:d(11), end:d(17), ms:false},
+    {name:'GP1 Draft & Review',         start:d(18), end:d(24), ms:false},
+    {name:'GP1 Presentation',           start:d(25), end:d(25), ms:true },
+  ];
+  // Insert section headers between groups
+  tasks.push({ id: uid++, name: 'Planning Phase', isSection: true });
+  rows.slice(0,3).forEach(r=>tasks.push({id:uid++,name:r.name,start:r.start,end:r.end,dep:null,milestone:r.ms,state:0}));
+  tasks.push({ id: uid++, name: 'Development Phase', isSection: true });
+  rows.slice(3).forEach(r=>tasks.push({id:uid++,name:r.name,start:r.start,end:r.end,dep:null,milestone:r.ms,state:0}));
+
+  // Set states on real tasks (sections shift indices)
+  const real = tasks.filter(t=>!t.isSection);
+  real[0].state=2; real[1].state=2; real[2].state=2;
+  real[3].state=1; real[4].state=1;
+  real[2].dep=real[1].id; real[3].dep=real[2].id;
+  real[4].dep=real[3].id; real[5].dep=real[4].id;
+  real[6].dep=real[5].id; real[7].dep=real[6].id; real[8].dep=real[7].id;
+  render();
+})();
+</script>
+</body>
+</html>
